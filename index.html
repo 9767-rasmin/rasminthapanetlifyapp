@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>StudentSpend — Student Expense Tracker</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{--bg:#f5f6fb;--card:#fff;--ink:#20243a;--muted:#777e96;--purple:#6957d9;--purple2:#eeeaff;--green:#16865b;--red:#d64d62;--line:#eceef5}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Inter,Segoe UI,Arial,sans-serif;color:var(--ink)}
+    button,input,select{font:inherit}button{cursor:pointer;border:0;border-radius:10px;padding:11px 15px;background:var(--purple);color:white;font-weight:650}
+    button.secondary{background:var(--purple2);color:var(--purple)}button.danger{background:#fff0f1;color:var(--red);padding:7px 10px}
+    .shell{max-width:1180px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+    .brand{display:flex;align-items:center;gap:12px}.logo{width:46px;height:46px;border-radius:14px;background:var(--purple);color:#fff;display:grid;place-items:center;font-size:22px}
+    h1{font-size:23px;margin:0}.sub{color:var(--muted);font-size:13px;margin-top:4px}.top-actions{display:flex;gap:10px;align-items:center}
+    .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:15px}.card{background:var(--card);border:1px solid var(--line);border-radius:17px;padding:19px;box-shadow:0 5px 20px #22223808}
+    .stat-label{color:var(--muted);font-size:13px}.stat-value{font-size:25px;font-weight:750;margin-top:9px}.stat-note{font-size:12px;color:var(--muted);margin-top:5px}
+    .layout{display:grid;grid-template-columns:1.15fr .85fr;gap:16px;margin-top:17px}.section-title{font-size:16px;font-weight:750;margin:0 0 16px}
+    .form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:flex;flex-direction:column;gap:7px}.field.full{grid-column:1/-1}
+    label{font-size:12px;color:var(--muted);font-weight:650}input,select{width:100%;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fff;color:var(--ink);outline:none}
+    input:focus,select:focus{border-color:var(--purple)}.form-actions{display:flex;gap:9px;margin-top:14px}
+    .progress{height:10px;border-radius:20px;background:#efeff6;overflow:hidden;margin:12px 0}.progress>div{height:100%;background:var(--purple);width:0%;transition:width .2s}
+    .budget-row{display:flex;justify-content:space-between;font-size:13px;gap:10px}.muted{color:var(--muted)}
+    .history{margin-top:17px}.table-wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:550px}th,td{text-align:left;padding:13px 9px;border-bottom:1px solid var(--line);font-size:13px}th{color:var(--muted);font-weight:650}
+    .pill{background:#f1efff;color:var(--purple);border-radius:30px;padding:5px 9px;font-size:11px;font-weight:700}.amount{font-weight:750}.empty{text-align:center;color:var(--muted);padding:28px}
+    .chartbox{height:230px}.auth{max-width:430px;margin:8vh auto;padding:28px}.auth h2{margin-top:0}.auth .field{margin:13px 0}.auth-switch{margin-top:14px;text-align:center;font-size:13px;color:var(--muted)}
+    .hidden{display:none!important}.notice{font-size:13px;margin-top:12px;color:var(--red);min-height:18px}.footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+    @media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.layout{grid-template-columns:1fr}}
+    @media(max-width:520px){.shell{padding:15px}.top{align-items:flex-start}.top-actions{flex-direction:column;align-items:flex-end}.grid{gap:9px}.card{padding:14px}.stat-value{font-size:20px}.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}h1{font-size:19px}}
+  </style>
+</head>
+<body>
+  <section id="authView" class="card auth">
+    <div class="brand"><div class="logo">₹</div><div><h1>StudentSpend</h1><div class="sub">Make your pocket money count</div></div></div>
+    <h2 id="authTitle" style="margin-top:28px">Welcome back</h2>
+    <p class="sub" id="authHint">Sign in to manage your student budget.</p>
+    <form id="authForm">
+      <div class="field"><label>Email address</label><input id="email" type="email" required placeholder="you@example.com"></div>
+      <div class="field"><label>Password</label><input id="password" type="password" required minlength="6" placeholder="At least 6 characters"></div>
+      <button id="authSubmit" type="submit" style="width:100%">Sign in</button>
+    </form>
+    <div class="auth-switch"><span id="switchText">New here?</span> <a href="#" id="switchAuth">Create an account</a></div>
+    <div class="notice" id="authMessage"></div>
+  </section>
+
+  <main id="appView" class="shell hidden">
+    <header class="top">
+      <div class="brand"><div class="logo">₹</div><div><h1>StudentSpend</h1><div class="sub">Your simple student money planner</div></div></div>
+      <div class="top-actions"><span class="sub" id="userLabel"></span><button class="secondary" id="signOut">Sign out</button></div>
+    </header>
+
+    <section class="grid">
+      <div class="card"><div class="stat-label">Monthly pocket money</div><div class="stat-value" id="allowanceStat">₹0</div><div class="stat-note">Your monthly allowance</div></div>
+      <div class="card"><div class="stat-label">Spent this month</div><div class="stat-value" id="spentStat">₹0</div><div class="stat-note">Expenses recorded this month</div></div>
+      <div class="card"><div class="stat-label">Money remaining</div><div class="stat-value" id="remainingStat">₹0</div><div class="stat-note">Allowance minus spending</div></div>
+      <div class="card"><div class="stat-label">Today's spending</div><div class="stat-value" id="todayStat">₹0</div><div class="stat-note">Keep today's spending in check</div></div>
+    </section>
+
+    <section class="layout">
+      <div class="card">
+        <h3 class="section-title">➕ Add an expense</h3>
+        <form id="expenseForm">
+          <div class="form-grid">
+            <div class="field full"><label>What did you spend on?</label><input id="expenseTitle" maxlength="200" required placeholder="e.g. Lunch at college canteen"></div>
+            <div class="field"><label>Amount (₹)</label><input id="expenseAmount" type="number" min="0.01" step="0.01" required placeholder="e.g. 80"></div>
+            <div class="field"><label>Category</label><select id="category"><option>Food</option><option>Travel</option><option>Books & Stationery</option><option>College Fees</option><option>Mobile & Internet</option><option>Shopping</option><option>Entertainment</option><option>Other</option></select></div>
+            <div class="field"><label>Date</label><input id="spentOn" type="date" required></div>
+            <div class="field"><label>Notes (optional)</label><input id="expenseNotes" placeholder="Any details"></div>
+          </div>
+          <div class="form-actions"><button type="submit">Save expense</button><button type="reset" class="secondary">Clear</button></div>
+          <div class="notice" id="expenseMessage"></div>
+        </form>
+      </div>
+      <div class="card">
+        <h3 class="section-title">🎯 Monthly budget</h3>
+        <div class="field"><label>Set your monthly pocket money (₹)</label><input id="allowanceInput" type="number" min="0" step="1" placeholder="e.g. 5000"></div>
+        <button id="saveAllowance" style="margin-top:12px">Save budget</button>
+        <div class="progress"><div id="budgetProgress"></div></div>
+        <div class="budget-row"><span class="muted">Used</span><strong id="budgetPercent">0%</strong></div>
+        <div class="budget-row" style="margin-top:8px"><span class="muted">Daily suggested limit</span><strong id="dailyLimit">₹0</strong></div>
+        <p class="sub" id="budgetTip">Set a budget to get a daily spending suggestion.</p>
+      </div>
+    </section>
+
+    <section class="layout">
+      <div class="card">
+        <h3 class="section-title">📊 Where your money goes</h3>
+        <div class="chartbox"><canvas id="categoryChart"></canvas></div>
+      </div>
+      <div class="card">
+        <h3 class="section-title">💡 Student saving routine</h3>
+        <p class="sub">A simple routine to build better money habits.</p>
+        <div style="display:grid;gap:13px;margin-top:18px">
+          <div><strong>1. Plan first</strong><div class="sub">Decide how much you can spend today.</div></div>
+          <div><strong>2. Record everything</strong><div class="sub">Add even small tea, snack and bus expenses.</div></div>
+          <div><strong>3. Separate savings</strong><div class="sub">Try saving 10% of your allowance first.</div></div>
+          <div><strong>4. Review every Sunday</strong><div class="sub">Check which expenses you can reduce next week.</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card history">
+      <h3 class="section-title">🧾 Expense history</h3>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Expense</th><th>Category</th><th>Amount</th><th></th></tr></thead><tbody id="expenseRows"><tr><td colspan="5" class="empty">No expenses yet. Add your first expense above.</td></tr></tbody></table></div>
+      <div class="notice" id="historyMessage"></div>
+    </section>
+    <div class="footer">StudentSpend • Spend wisely, save regularly.</div>
+  </main>
+
+<script>
+  // These are the public project URL and publishable key for your Supabase project.
+  // Never put a service_role or secret key in browser code.
+  const SUPABASE_URL = "https://drewhslqfvqzfyuiwsce.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_Ksui3zN9WSq7UdbejLl6qg_A76USzUm";
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  let isSignUp = false, currentUser = null, workspaceId = null, expenses = [], chart = null;
+  const $ = id => document.getElementById(id);
+  const money = n => "₹" + Number(n || 0).toLocaleString("en-IN", {maximumFractionDigits:2});
+  const today = new Date().toISOString().slice(0,10);
+  $("spentOn").value = today;
+
+  $("switchAuth").addEventListener("click", e => {
+    e.preventDefault(); isSignUp = !isSignUp;
+    $("authTitle").textContent = isSignUp ? "Create your account" : "Welcome back";
+    $("authHint").textContent = isSignUp ? "Sign up to start tracking your expenses." : "Sign in to manage your student budget.";
+    $("authSubmit").textContent = isSignUp ? "Create account" : "Sign in";
+    $("switchText").textContent = isSignUp ? "Already registered?" : "New here?";
+    $("switchAuth").textContent = isSignUp ? "Sign in" : "Create an account";
+    $("authMessage").textContent = "";
+  });
+
+  $("authForm").addEventListener("submit", async e => {
+    e.preventDefault(); $("authMessage").textContent = "Please wait…";
+    const email = $("email").value.trim(), password = $("password").value;
+    const result = isSignUp
+      ? await db.auth.signUp({email, password})
+      : await db.auth.signInWithPassword({email, password});
+    if (result.error) { $("authMessage").textContent = result.error.message; return; }
+    if (isSignUp && !result.data.session) {
+      $("authMessage").textContent = "Account created. Check your email to confirm, then sign in.";
+      return;
+    }
+    await loadApp(result.data.user);
+  });
+
+  $("signOut").addEventListener("click", async () => { await db.auth.signOut(); location.reload(); });
+
+  async function loadApp(user) {
+    currentUser = user;
+    $("authView").classList.add("hidden"); $("appView").classList.remove("hidden");
+    $("userLabel").textContent = user.email || "Student";
+    await getWorkspace();
+    if (!workspaceId) {
+      $("historyMessage").textContent = "No workspace is available for this account. Please contact the project administrator.";
+      return;
+    }
+    const saved = localStorage.getItem("student_allowance_" + user.id);
+    if (saved) $("allowanceInput").value = saved;
+    await loadExpenses();
+  }
+
+  async function getWorkspace() {
+    const {data, error} = await db.from("workspaces").select("id").order("created_at", {ascending:true}).limit(1);
+    if (error) throw error;
+    if (data && data.length) { workspaceId = data[0].id; return; }
+    const {data: created, error: createError} = await db.from("workspaces").insert({name:"My Student Budget"}).select("id").single();
+    if (createError) throw createError;
+    workspaceId = created.id;
+  }
+
+  async function loadExpenses() {
+    $("historyMessage").textContent = "Loading expenses…";
+    const {data, error} = await db.from("expenses").select("*").eq("workspace_id", workspaceId).order("spent_on", {ascending:false}).order("created_at", {ascending:false});
+    if (error) { $("historyMessage").textContent = error.message; return; }
+    expenses = data || []; $("historyMessage").textContent = "";
+    render();
+  }
+
+  $("expenseForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (!workspaceId) return;
+    $("expenseMessage").textContent = "Saving…";
+    const record = {
+      workspace_id: workspaceId, created_by: currentUser.id,
+      title: $("expenseTitle").value.trim(), amount: Number($("expenseAmount").value),
+      category: $("category").value, spent_on: $("spentOn").value,
+      notes: $("expenseNotes").value.trim() || null
+    };
+    const {error} = await db.from("expenses").insert(record);
+    if (error) { $("expenseMessage").textContent = error.message; return; }
+    $("expenseForm").reset(); $("spentOn").value = today;
+    $("expenseMessage").textContent = "Expense saved successfully!";
+    await loadExpenses();
+  });
+
+  $("saveAllowance").addEventListener("click", () => {
+    const value = Number($("allowanceInput").value);
+    if (!Number.isFinite(value) || value < 0) { $("budgetTip").textContent = "Enter a valid budget amount."; return; }
+    localStorage.setItem("student_allowance_" + currentUser.id, String(value));
+    render(); $("budgetTip").textContent = "Your monthly budget has been saved on this device.";
+  });
+
+  async function deleteExpense(id) {
+    if (!confirm("Delete this expense?")) return;
+    const {error} = await db.from("expenses").delete().eq("id", id).eq("workspace_id", workspaceId);
+    if (error) { $("historyMessage").textContent = error.message; return; }
+    await loadExpenses();
+  }
+
+  function render() {
+    const allowance = Number($("allowanceInput").value || 0);
+    const month = today.slice(0,7);
+    const monthly = expenses.filter(x => x.spent_on && x.spent_on.slice(0,7) === month);
+    const spent = monthly.reduce((s,x) => s + Number(x.amount), 0);
+    const todaySpent = expenses.filter(x => x.spent_on === today).reduce((s,x) => s + Number(x.amount), 0);
+    const remaining = allowance - spent;
+    $("allowanceStat").textContent = money(allowance);
+    $("spentStat").textContent = money(spent);
+    $("remainingStat").textContent = money(remaining);
+    $("remainingStat").style.color = remaining < 0 ? "var(--red)" : "var(--green)";
+    $("todayStat").textContent = money(todaySpent);
+    const pct = allowance > 0 ? Math.min(100, spent / allowance * 100) : 0;
+    $("budgetProgress").style.width = pct + "%";
+    $("budgetProgress").style.background = pct >= 100 ? "var(--red)" : "var(--purple)";
+    $("budgetPercent").textContent = pct.toFixed(0) + "%";
+    const daysLeft = Math.max(1, new Date(new Date().getFullYear(), new Date().getMonth()+1, 0).getDate() - new Date().getDate() + 1);
+    $("dailyLimit").textContent = money(Math.max(0, remaining) / daysLeft);
+    $("budgetTip").textContent = allowance ? (remaining < 0 ? "You have crossed your budget. Try reducing optional spending." : "You are within your monthly budget. Keep it up!") : "Set a budget to get a daily spending suggestion.";
+
+    $("expenseRows").innerHTML = expenses.length ? expenses.map(x => `<tr>
+      <td>${escapeHtml(x.spent_on || "")}</td><td>${escapeHtml(x.title)}</td><td><span class="pill">${escapeHtml(x.category || "Other")}</span></td>
+      <td class="amount">${money(x.amount)}</td><td><button class="danger" data-delete="${x.id}">Delete</button></td></tr>`).join("") :
+      '<tr><td colspan="5" class="empty">No expenses yet. Add your first expense above.</td></tr>';
+    document.querySelectorAll("[data-delete]").forEach(b => b.addEventListener("click", () => deleteExpense(b.dataset.delete)));
+    drawChart(monthly);
+  }
+
+  function drawChart(items) {
+    const totals = {};
+    items.forEach(x => totals[x.category || "Other"] = (totals[x.category || "Other"] || 0) + Number(x.amount));
+    const labels = Object.keys(totals), values = Object.values(totals);
+    if (chart) chart.destroy();
+    chart = new Chart($("categoryChart"), {
+      type:"doughnut",
+      data:{labels:labels.length ? labels : ["No expenses yet"], datasets:[{data:values.length ? values : [1], backgroundColor:labels.length ? ["#6957d9","#f0a44b","#48a98a","#e46c86","#5c9bd6","#a28ad9","#7f899e","#d6b75a"] : ["#e9eaf1"], borderWidth:0}]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{position:"bottom",labels:{boxWidth:10,padding:14,font:{size:10}}}}}
+    });
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+
+  db.auth.getSession().then(({data}) => { if (data.session) loadApp(data.session.user).catch(e => $("historyMessage").textContent = e.message); });
+  db.auth.onAuthStateChange((_event, session) => {
+    if (session && !currentUser) loadApp(session.user).catch(e => $("historyMessage").textContent = e.message);
+  });
+</script>
+</body>
+</html>
